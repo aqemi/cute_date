@@ -2,4 +2,4 @@ name = Cute Date
 description = Display a recency output appropriate to length of time ago or until.
 core = 6.x
 package = Date
-version = "6.x-0.1"
+version = "6.x-0.3"

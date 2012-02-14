@@ -1,0 +1,359 @@
+<?php
+
+// Swap in replacement theme_node_submitted().
+function cute_date_theme_registry_alter(&$theme_registry) {
+  if (!empty($theme_registry['form_element'])) {
+    $theme_registry['node_submitted']['function'] = 'cute_date_node_submitted';
+    // Deprecated in D7: http://drupal.org/node/935324
+    // TODO
+    //$theme_registry['comment_submitted']['function'] = 'cute_date_comment_submitted';
+    $theme_registry['date_time_ago']['function'] = 'cute_date_date_time_ago';
+  }
+}
+
+// Register theme functions.
+function cute_date_theme() {
+  return array(
+    'cute_date_submitted' => array(
+      'arguments' => array('node' => NULL),
+    ),
+    'cute_date_time_ago' => array(
+      'arguments' => array('start_date' => NULL,'end_date' => NULL),
+    ),
+  );
+}
+
+// Create settings on Date formats settings page.
+function cute_date_form_date_api_date_formats_form_alter(&$form, &$form_state) {
+    
+    $form['cute_date'] = array(
+        '#title' => t('Cute Date'),
+        '#type' => 'fieldset',
+        /*
+        TODO
+        '#description' => t('<strong>Set your time-length sensative time-ago outputs.</strong><br/>'),
+            You can use three possible date value tokens: [interval], [start] and [end], simple dates
+            will not have an [end] token. The [interval] represent the difference from now until the
+            date in question. You can refer to the various time unit values within interval via these
+            modifiers...<ul>
+            <li>Seconds -- [interval|s]</li>
+            <li>Minutes -- [interval|i]</li>
+            <li>Hours -- [interval|g]</li>
+            <li>Days -- [interval|z]</li>
+            <li>Weeks -- [interval|w]</li>
+            <li>Years -- [interval|y]</li>
+            </ul>Note: minutes are single digit in interval tokens because they are calculated from
+            seconds by this module, but start/end tokens only allow two digit minutes due to normal
+            PHP date format limitations.'),
+        */
+    );
+    
+    // Time Ago
+    $form['cute_date']['cute_date_time_ago_all'] = array(
+        '#type' => 'radios',
+        '#title' => t('Change field display "time ago" dates to Cute Date format'),
+        '#default_value' => variable_get('cute_date_time_ago_all', 0),
+        '#options' => array(t('Standard'),t('Use Cute Date')),
+    );
+    
+    /*
+    TODO
+    $options = _cute_date_get_options();
+    foreach ($options as $key => $o) {
+        $exDate = new DateTime($o['example']);
+        $form['cute_date']['windows']['cute_date_'.$key] = array(
+            '#title' => t($o['title']),
+            '#type' => 'textfield',
+            '#default_value' => $o['value'],
+            '#description' => 'Example: <strong>'. cute_date_transform($exDate) .'</strong> Date Value: '. date_format($exDate, 'Y-m-d H:i:s'),
+            '#size' => 60,
+            '#maxlength' => 128,
+            '#required' => TRUE,
+        );
+    }
+    */
+}
+
+// Read from variables and provide defaults.
+function _cute_date_get_options() {
+    
+    // Substitution tokens.
+    // [interval] = Difference from now to date.
+    // [start]    = Date start time.
+    // [end]      = Date end time (simple dates will not have one.)
+    
+    $defaults = array(
+        'less_2_mins' => array(
+            'title' => 'Less than 2 minutes',
+            'value' => 'in just a moment',
+            'example' => '+1 minute'),
+        'less_hour' => array(
+            'title' => 'Less than 1 hour',
+            'value' => 'in [interval|i] minutes',
+            'example' => '+27 minutes'),
+        'today' => array(
+            'title' => 'Within 24 hours',
+            'value' => 'in [interval|g] hours ([start|g:ia])',
+            'example' => '+5 hours 38 minutes'),
+    );
+    
+    // Read from variables.
+    $options = variable_get('cute_date_options', $defaults);
+
+    // Overwrite set values.
+    array_merge($defaults, $options);
+    
+    return $options;
+}
+
+// Settings for content type.
+function cute_date_form_alter(&$form, &$form_state, $form_id) {
+  if ('node_type_form' == $form_id) {
+    $type = $form['#node_type']->type;
+    $form['cute_date'] = array(
+      '#type' => 'fieldset',
+      '#title' => t('Cute date'),
+      '#description' => t('Cute date display options.'),
+      '#collapsible' => TRUE,
+    );
+    $form['cute_date']['cute_date_submitted'] = array(
+      '#type' => 'checkbox',
+      '#title' => t('Display submitted by info in the cute date format (requires save.)'),
+      '#default_value' => variable_get('cute_date_submitted_' . $type, TRUE),
+    );
+    $form['cute_date']['cute_date_expose_field'] = array(
+      '#type' => 'checkbox',
+      '#title' => t('Add a new, separate "Submitted on" field to the node (requires CCK.)'),
+      '#default_value' => variable_get('cute_date_expose_field_' . $type, FALSE),
+      '#description' => t('Recommended that you remove the standard submitted output via global theme settings.'),
+    );
+  }
+}
+
+// Create new extra field type.
+function cute_date_content_extra_fields($type_name) {
+  $options = array('query' => drupal_get_destination(), 'fragment' => 'cute_date');
+  $link = l(t('Configure'), 'admin/content/node-type/' . $type_name, $options);
+
+  $extras = array();
+  if (variable_get('cute_date_expose_field_' . $type_name, FALSE)) {
+    $extras['cute_date_submitted'] = array(
+      'label' => t('Submitted on'),
+      'description' => t('Cute date of the node.'),
+      'weight' => -5,
+      'configure' => $link,
+    );
+  }
+  return $extras;
+}
+
+/*
+TODO
+// Re-write date for custom formatter.
+function cute_date($timestamp) {
+    return cute_date_transform( _cute_date_timestamp_to_object($timestamp) );
+}
+*/
+
+// Alter submitted meta.
+function cute_date_nodeapi(&$node, $op, $teaser, $page) {
+  if ('view' == $op) {
+    if (variable_get('cute_date_expose_field_' . $node->type, FALSE)) {
+      $weight = content_extra_field_weight($node->type, 'cute_date_submitted');
+      $node->content['cute_date_submitted'] = array(
+        '#weight' => !empty($weight) ? $weight : -5,
+        '#value' => theme('cute_date_submitted', $node),
+      );
+    }
+  }
+}
+
+/*
+TODO
+// Create custom field formatter.
+function cute_dates_field_formatter_info() {
+  $formatters = array();
+  $formatters['cute_date'] = array(
+    'label' => t('Cute date'),
+    'field types' => array('date', 'date_format', 'created', 'changed'),
+  );
+  return $formatters;
+}
+*/
+
+// Place new submitted data on node if chosen.
+function cute_date_preprocess_node(&$variables) {
+  $node = $variables['node'];
+  if (theme_get_setting('toggle_node_info_'. $node->type) &&
+      variable_get('cute_date_submitted_' . $node->type, TRUE)) {
+    $variables['date'] = cute_date_transform( _cute_date_timestamp_to_object($node->created) );
+    //D7: $variables['submitted'] = theme('cute_date_submitted', $node);
+  }
+
+}
+
+// Format the "Submitted by" info for nodes.
+function cute_date_node_submitted($node) {
+  if (variable_get('cute_date_submitted_'. $node->type, NULL)) {
+    $submitted = variable_get('cute_date_submitted_'. $node->type, NULL);
+  }
+  else {
+    $submitted = FALSE;
+  }
+  
+  if ($submitted) {
+    // Rethemed.
+    return theme('cute_date_submitted', $node);
+  }
+  else {
+    // Standard
+    return t('Submitted by !username on @datetime',
+      array(
+        '!username' => theme('username', $node),
+        '@datetime' => format_date($node->created),
+      )
+    );
+  }
+}
+
+// Rewrite time ago dates.
+function cute_date_date_time_ago($start_date, $end_date) {
+    if (variable_get('cute_date_time_ago_all', 0) ) {
+        return theme('cute_date_time_ago', $start_date, $end_date);
+    } else {
+        return theme('date_time_ago', $start_date, $end_date);
+    }
+}
+
+// Extra step for theme function.
+function theme_cute_date_time_ago($start_date, $end_date) {
+    return cute_date_transform($start_date, $end_date);
+}
+
+// Rebuild submitted string for node preprocess.
+// Mostly just to remove the "on" text.
+function theme_cute_date_submitted($node) {
+  return t('Submitted by !username !datetime',
+    array(
+      '!username' => theme('username', $node),
+      '!datetime' => cute_date_transform( _cute_date_timestamp_to_object($node->created) ),
+    )
+  );
+}
+
+// Display function.
+function cute_date_transform($start_date, $end_date = NULL) {
+
+  //TODO
+  // filter_xss_admin() returns from tokens.
+
+  // If no date is sent, then return nothing.
+  if (empty($start_date)){
+    return NULL;
+  }
+
+  // Time to compare dates to.
+  $now = date_format(date_now(), DATE_FORMAT_DATETIME);
+  $start = date_format($start_date, DATE_FORMAT_DATETIME);
+  if ($end_date) {
+    $end = date_format($end_date, DATE_FORMAT_DATETIME);
+  }
+  
+  // 1) The date is entirely in the future.
+  if ($now < $start) {
+    
+    // Calculate date diff from now.
+    $interval = time() - date_format($start_date, 'U');
+    $date = $start_date;
+    
+    // The [interval] token must compute it's available values manually.
+    // Seconds -- [interval|s] = number_format($interval/-1)
+    // Minutes -- [interval|i] = number_format($interval/-60)
+    // Hours   -- [interval|g] = number_format($interval/-3600)
+    // Days    -- [interval|z] = number_format($interval/-86400)
+    // Weeks   -- [interval|w] = number_format($interval/-604800)
+    // Years   -- [interval|y] = number_format($interval/-31536000)
+    
+    // Return a time appropriate responce.
+    switch (true) {
+      case $interval > -120 : // -------- Seconds (within 2 minutes)
+        return 'in just a moment'; break;
+      case $interval > -3600 : // ------- Minutes
+        return 'in '.number_format($interval/-60).' minutes'; break;
+      case $interval > -64800 : // ------ Hours
+        return 'in '. format_plural(number_format($interval/-3600), 'an hour', '@count hours') .
+          ' ('.date_format($date,"g:ia").')'; break;
+      case $interval > -172800 : // ----- Yesterday (over 18 hours ago)
+        return 'tomorrow at '.date_format($date,"g:ia"); break;
+      case $interval > -604800 : // ----- Day in the next week
+        return 'next '.date_format($date,'D').'. at '.date_format($date,"g:ia"); // (lowercase L = long / uppercase D = short) break;
+      case $interval > -691200 : // ----- One week from today
+        return 'in a week at '.date_format($date,"g:ia"); break;
+      case $interval > -1123200 : // ---- Within two weeks
+        return 'in '.number_format($interval/-86400).' days ('.date_format($date,'n/j').')'; break;
+      case $interval > -31449600 : // --- This year
+        return date_format($date,'F jS'); break; // (uppercase M = short / uppercase F = long)
+      default : // ------------------ Over a year from now
+        return date_format($date,"M jS, 'y"); break; // (uppercase M = short / uppercase F = long)
+    }
+
+  }
+  
+  // 2) Ongoing date.
+  elseif ($now > $start && $end && $now <= $end) {
+    return t('ongoing now');
+  }
+  
+  // 3) Date is in the past.
+  else {
+
+    // Calculate date diff from now.
+    if ($end_date) {
+        $interval = time() - date_format($end_date, 'U');
+        $date = $end_date;
+    } else {
+        $interval = time() - date_format($start_date, 'U');
+        $date = $start_date;
+    }
+    
+    // Return a time appropriate responce.
+    switch (true) {
+      case $interval < 120 : // ----------------------- Seconds (up to 2 minutes)
+        return 'a moment ago'; break;
+      case $interval < 3600 : // ----------------------- Minutes
+         return number_format($interval/60).' minutes ago'; break;
+      case $interval < 65880 : // ----------------------- Hours
+         return format_plural(number_format($interval/3600), 'an hour ago', '@count hours ago') .
+           ' ('.date_format($date,"g:ia").')'; break;
+      case $interval < 172800 : // ----------------------- Yesterday (over 18 hours ago)
+         return 'yesterday at '.date_format($date,"g:ia"); break;
+      case $interval < 518400 : // ----------------------- Days still in the week
+         return 'last '.date_format($date,'D').'. at '.date_format($date,"g:ia"); // (lowercase L = long / uppercase D = short) break;
+      case $interval < 604800 : // ----------------------- One week ago today
+         return 'a week ago at '.date_format($date,"g:ia"); break;
+      case $interval < 1123200 : // ----------------------- Within two weeks
+         return number_format($interval/86400).' days ago ('.date_format($date,'n/j').')'; break;
+      case $interval < 1209600 : // ----------------------- Two weeks ago today
+         return 'two weeks ago'; break;
+      case $interval < 31449600 : // ----------------------- This year
+         return date_format($date,'F jS'); break; // (uppercase M = short / uppercase F = long)
+      case $interval < 31536000 : // ----------------------- Exactly a year ago
+         return 'a year ago today'; break;
+      default : // ----------------------- Over a year ago
+         return date_format($date,"M jS, 'y"); // (uppercase M = short / uppercase F = long)
+    }
+
+  }
+    
+}
+
+// Deal with data being held in timestamps
+function _cute_date_timestamp_to_object($timestamp) {
+    $timezone = variable_get('date_default_timezone_name', 'UTC');
+    $datetimezone = new DateTimeZone($timezone);
+    // Timestamp causes UTC timezone and can't be passed in as a parameter.
+    // http://www.php.net/manual/en/datetime.construct.php#104111
+    $date = new DateTime('@'.$timestamp);
+    $date->setTimezone($datetimezone);
+    return $date;
+}

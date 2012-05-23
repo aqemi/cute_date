@@ -51,9 +51,9 @@ function cute_date_form_date_api_date_formats_form_alter(&$form, &$form_state) {
     // Time Ago
     $form['cute_date']['cute_date_time_ago_all'] = array(
         '#type' => 'radios',
-        '#title' => t('Change field display "time ago" dates to Cute Date format'),
+        '#title' => t('Изменяет даты "time ago" в Cute Date формат'),
         '#default_value' => variable_get('cute_date_time_ago_all', 0),
-        '#options' => array(t('Standard'),t('Use Cute Date')),
+        '#options' => array(t('Стандартное'),t('Использовать Cute Date')),
     );
     
     /*
@@ -84,17 +84,17 @@ function _cute_date_get_options() {
     
     $defaults = array(
         'less_2_mins' => array(
-            'title' => 'Less than 2 minutes',
-            'value' => 'in just a moment',
-            'example' => '+1 minute'),
+            'title' => 'Меньше двух минут',
+            'value' => 'только что',
+            'example' => '+1 минута'),
         'less_hour' => array(
-            'title' => 'Less than 1 hour',
+            'title' => 'Меньше одного часа',
             'value' => 'in [interval|i] minutes',
-            'example' => '+27 minutes'),
+            'example' => '+27 минут'),
         'today' => array(
-            'title' => 'Within 24 hours',
-            'value' => 'in [interval|g] hours ([start|g:ia])',
-            'example' => '+5 hours 38 minutes'),
+            'title' => 'Засегодня',
+            'value' => 'через [interval|g] часов ([start|H:i])',
+            'example' => '+5 часов 38 minutes'),
     );
     
     // Read from variables.
@@ -113,19 +113,19 @@ function cute_date_form_alter(&$form, &$form_state, $form_id) {
     $form['cute_date'] = array(
       '#type' => 'fieldset',
       '#title' => t('Cute date'),
-      '#description' => t('Cute date display options.'),
+      '#description' => t('Настройки вывода Cute date.'),
       '#collapsible' => TRUE,
     );
     $form['cute_date']['cute_date_submitted'] = array(
       '#type' => 'checkbox',
-      '#title' => t('Display submitted by info in the cute date format (requires save.)'),
+      '#title' => t('Показывать "Отправил юзернейм" в формате cute date (нужен save.)'),
       '#default_value' => variable_get('cute_date_submitted_' . $type, TRUE),
     );
     $form['cute_date']['cute_date_expose_field'] = array(
       '#type' => 'checkbox',
-      '#title' => t('Add a new, separate "Submitted on" field to the node (requires CCK.)'),
+      '#title' => t('Добавить новое поле "Отправил" (нужен CCK.)'),
       '#default_value' => variable_get('cute_date_expose_field_' . $type, FALSE),
-      '#description' => t('Recommended that you remove the standard submitted output via global theme settings.'),
+      '#description' => t('Рекомендуется убрать стандатрный вывод поля "Отправлено" через глобальные настройки.'),
     );
   }
 }
@@ -138,8 +138,8 @@ function cute_date_content_extra_fields($type_name) {
   $extras = array();
   if (variable_get('cute_date_expose_field_' . $type_name, FALSE)) {
     $extras['cute_date_submitted'] = array(
-      'label' => t('Submitted on'),
-      'description' => t('Cute date of the node.'),
+      'label' => t('Отправил'),
+      'description' => t('Время записи.'),
       'weight' => -5,
       'configure' => $link,
     );
@@ -207,7 +207,7 @@ function cute_date_node_submitted($node) {
   }
   else {
     // Standard
-    return t('Submitted by !username on @datetime',
+    return t('Отправил !username  @datetime',
       array(
         '!username' => theme('username', $node),
         '@datetime' => format_date($node->created),
@@ -233,7 +233,7 @@ function theme_cute_date_time_ago($start_date, $end_date) {
 // Rebuild submitted string for node preprocess.
 // Mostly just to remove the "on" text.
 function theme_cute_date_submitted($node) {
-  return t('Submitted by !username !datetime',
+  return t('Отправил !username !datetime',
     array(
       '!username' => theme('username', $node),
       '!datetime' => cute_date_transform( _cute_date_timestamp_to_object($node->created) ),
@@ -277,24 +277,24 @@ function cute_date_transform($start_date, $end_date = NULL) {
     // Return a time appropriate responce.
     switch (true) {
       case $interval > -120 : // -------- Seconds (within 2 minutes)
-        return 'in just a moment'; break;
+        return 'через пару минут'; break;
       case $interval > -3600 : // ------- Minutes
-        return 'in '.number_format($interval/-60).' minutes'; break;
+        return 'через '.number_format($interval/-60).' '.format_min( number_format($interval/-60) ); break;
       case $interval > -64800 : // ------ Hours
-        return 'in '. format_plural(number_format($interval/-3600), 'an hour', '@count hours') .
-          ' ('.date_format($date,"g:ia").')'; break;
+        return 'через '. number_format($interval/-3600). ' '. format_hour( number_format($interval/-3600) ) .
+          ' ('.date_format($date,"H:i").')'; break;
       case $interval > -172800 : // ----- Yesterday (over 18 hours ago)
-        return 'tomorrow at '.date_format($date,"g:ia"); break;
+        return 'завтра в '.date_format($date,"H:i"); break;
       case $interval > -604800 : // ----- Day in the next week
-        return 'next '.date_format($date,'D').'. at '.date_format($date,"g:ia"); // (lowercase L = long / uppercase D = short) break;
+        return 'в '.format_dweek($date).', '.date_format($date,"H:i"); // (lowercase L = long / uppercase D = short) break;
       case $interval > -691200 : // ----- One week from today
-        return 'in a week at '.date_format($date,"g:ia"); break;
+        return 'через неделю в  '.date_format($date,"H:i"); break;
       case $interval > -1123200 : // ---- Within two weeks
-        return 'in '.number_format($interval/-86400).' days ('.date_format($date,'n/j').')'; break;
+        return 'через '.number_format($interval/-86400).' '. format_day( number_format($interval/-86400) ) .' ('.date_format($date,'j.m').')'; break;
       case $interval > -31449600 : // --- This year
-        return date_format($date,'F jS'); break; // (uppercase M = short / uppercase F = long)
+        return date_format($date,'j') .' '. format_mon($date); break; // (uppercase M = short / uppercase F = long)
       default : // ------------------ Over a year from now
-        return date_format($date,"M jS, 'y"); break; // (uppercase M = short / uppercase F = long)
+       return date_format($date,'j') .' '. format_mon($date).' '.date_format($date,'Y'); break; // (uppercase M = short / uppercase F = long)
     }
 
   }
@@ -319,28 +319,28 @@ function cute_date_transform($start_date, $end_date = NULL) {
     // Return a time appropriate responce.
     switch (true) {
       case $interval < 120 : // ----------------------- Seconds (up to 2 minutes)
-        return 'a moment ago'; break;
+        return 'только что'; break;
       case $interval < 3600 : // ----------------------- Minutes
-         return number_format($interval/60).' minutes ago'; break;
+         return number_format($interval/60).' '.format_min( number_format($interval/60) ) .' назад'; break;
       case $interval < 65880 : // ----------------------- Hours
-         return format_plural(number_format($interval/3600), 'an hour ago', '@count hours ago') .
-           ' ('.date_format($date,"g:ia").')'; break;
+         return number_format($interval/3600). ' '. format_hour( number_format($interval/3600) ) . 'назад'.
+           ' ('.date_format($date,"H:i").')'; break;
       case $interval < 172800 : // ----------------------- Yesterday (over 18 hours ago)
-         return 'yesterday at '.date_format($date,"g:ia"); break;
+         return 'вчера в '.date_format($date,"H:i"); break;
       case $interval < 518400 : // ----------------------- Days still in the week
-         return 'last '.date_format($date,'D').'. at '.date_format($date,"g:ia"); // (lowercase L = long / uppercase D = short) break;
+         return 'в '.format_dweek($date).', '.date_format($date,"H:i"); // (lowercase L = long / uppercase D = short) break;
       case $interval < 604800 : // ----------------------- One week ago today
-         return 'a week ago at '.date_format($date,"g:ia"); break;
+         return 'неделю назад в '.date_format($date,"H:i"); break;
       case $interval < 1123200 : // ----------------------- Within two weeks
-         return number_format($interval/86400).' days ago ('.date_format($date,'n/j').')'; break;
+         return number_format($interval/86400).' '. format_day( number_format($interval/86400) ).' назад ('.date_format($date,'j.m').')'; break;
       case $interval < 1209600 : // ----------------------- Two weeks ago today
-         return 'two weeks ago'; break;
+         return 'две недели назад'; break;
       case $interval < 31449600 : // ----------------------- This year
-         return date_format($date,'F jS'); break; // (uppercase M = short / uppercase F = long)
+         return date_format($date,'j') .' '. format_mon($date); break;// (uppercase M = short / uppercase F = long)
       case $interval < 31536000 : // ----------------------- Exactly a year ago
-         return 'a year ago today'; break;
+         return 'ровно год назад'; break;
       default : // ----------------------- Over a year ago
-         return date_format($date,"M jS, 'y"); // (uppercase M = short / uppercase F = long)
+         return date_format($date,'j') .' '. format_mon($date).' '.date_format($date,'Y'); break; // (uppercase M = short / uppercase F = long)
     }
 
   }
@@ -357,3 +357,69 @@ function _cute_date_timestamp_to_object($timestamp) {
     $date->setTimezone($datetimezone);
     return $date;
 }
+
+function format_sec($interval) {
+	$int = substr($interval, -1);
+	if($interval >= 11 && $interval <= 14) return 'секунд';
+	if($int == 1) return 'секунду';
+	else if($int >=2 && $int <= 4) return 'секунды';
+	else return 'секунд';
+}
+
+
+function format_min($interval) {
+	$int = substr($interval, -1);
+	if($interval >= 11 && $interval <= 14) return 'минут';
+	if($int == 1) return 'минуту';
+	else if($int >=2 && $int <= 4) return 'минуты';
+	else return 'минут';
+}
+
+function format_hour($interval) {
+	$int = substr($interval, -1);
+	if($interval >= 11 && $interval <= 14) return 'часов';
+	if($int == 1) return 'час';
+	else if($int >=2 && $int <= 4) return 'часа';
+	else return 'часов';
+}
+
+function format_day($interval) {
+	$int = substr($interval, -1);
+	if($interval >= 11 && $interval <= 14) return 'дней';
+	if($int == 1) return 'день';
+	else if($int >=2 && $int <= 4) return 'дня';
+	else return 'дней';
+}
+
+function format_mon($date) {
+	$mon = date_format($date,'n');
+		switch($mon) {
+			case 1: return 'января'; break;
+			case 2: return 'февраля'; break;
+			case 3: return 'марта'; break;
+			case 4: return 'апреля'; break;
+			case 5: return 'мая'; break;
+			case 6: return 'июня'; break;
+			case 7: return 'июля'; break;
+			case 8: return 'августа'; break;
+			case 9: return 'сентября'; break;
+			case 10: return 'октября'; break;
+			case 11: return 'ноября'; break;
+			case 12: return 'декабря'; break;
+		}
+}
+
+
+function format_dweek($date) {
+	$day = date_format($date,'w');
+	switch($day) {
+		case 0: return 'воскресенье'; break;
+		case 1: return 'понедельник'; break;
+		case 2: return 'вторник'; break;
+		case 3: return 'среду'; break;
+		case 4: return 'четверг'; break;
+		case 5: return 'пятницу'; break;
+		case 6: return 'субботу'; break;
+	}
+	
+} 

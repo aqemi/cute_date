@@ -3,3 +3,10 @@ description = Display a recency output appropriate to length of time ago or unti
 core = 6.x
 package = Date
 version = "6.x-0.3"
+
+; Information added by drupal.org packaging script on 2012-02-14
+version = "6.x-0.3"
+core = "6.x"
+project = "cute_date"
+datestamp = "1329214538"
+
